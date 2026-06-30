@@ -78,12 +78,11 @@ final class BrandedSvgOutput
         $parts[] = sprintf('<rect width="%d" height="%d" fill="#ffffff"/>', $qrPx, $totalHeight);
         $parts[] = $this->modulesPath();
 
-        if ($this->border) {
-            $parts[] = $this->borderRect($qrPx);
-        }
-
         if ($this->textLabel !== null) {
-            $parts[] = $this->labelText($qrPx);
+            // Rámeček se spodní hranou přerušenou popiskem (oficiální „QR platba").
+            $parts[] = $this->frameWithLabel($qrPx);
+        } elseif ($this->border) {
+            $parts[] = $this->borderRect($qrPx);
         }
 
         if ($this->logoSvgPath !== null) {
@@ -103,8 +102,8 @@ final class BrandedSvgOutput
     private function footerHeight(): int
     {
         if ($this->textLabel !== null) {
-            // 4T výška textu + 2T mezera (spec QR Platba: text 16T x 4T pod rámečkem).
-            return 6 * self::MODULE;
+            // Pruh mezi QR a spodní hranou (2T) + spodní polovina textu + okraj.
+            return $this->labelBand() + (int) ceil($this->labelFontSize() / 2) + self::MODULE;
         }
 
         if ($this->logoSvgPath !== null) {
@@ -113,6 +112,17 @@ final class BrandedSvgOutput
         }
 
         return 0;
+    }
+
+    /** Bílý pruh mezi spodní hranou QR a spodní čarou rámečku. */
+    private function labelBand(): int
+    {
+        return 2 * self::MODULE;
+    }
+
+    private function labelFontSize(): int
+    {
+        return (int) round(3.4 * self::MODULE);
     }
 
     /**
@@ -151,21 +161,61 @@ final class BrandedSvgOutput
         );
     }
 
-    private function labelText(int $qrPx): string
+    /**
+     * Rámeček kolem QR, jehož spodní hrana je přerušena vystředěným popiskem
+     * „QR platba" — text leží na čáře a po obou stranách čára pokračuje.
+     */
+    private function frameWithLabel(int $qrPx): string
     {
-        $m = self::MODULE;
-        // Horizontálně zarovnáno na hranu QR kódu (za quiet zone), vertikálně pod rámeček.
-        $x = self::QUIET_ZONE * $m;
-        $fontSize = (int) round(3.4 * $m);
-        $baseline = $qrPx + 2 * $m + $fontSize;
+        $stroke = max(1, (int) round(self::MODULE * 0.15));
+        $half = $stroke / 2;
+
+        $left = $half;
+        $right = $qrPx - $half;
+        $top = $half;
+        $bottomY = $qrPx + $this->labelBand();
+
+        $fontSize = $this->labelFontSize();
+        $label = htmlspecialchars($this->textLabel ?? '', ENT_QUOTES | ENT_XML1);
+
+        // Odhad šířky textu (Arial Bold ~0,62em na znak) + odsazení čáry od textu.
+        $approxWidth = mb_strlen($this->textLabel ?? '') * $fontSize * 0.62;
+        $pad = self::MODULE;
+        $centerX = $qrPx / 2;
+        $gapStart = $centerX - $approxWidth / 2 - $pad;
+        $gapEnd = $centerX + $approxWidth / 2 + $pad;
+
+        // Obrys: horní + pravá + spodní (vpravo od textu) … mezera … spodní (vlevo) + levá.
+        $d = sprintf(
+            'M%s %s H%s V%s H%s M%s %s H%s V%s',
+            $this->n($left),
+            $this->n($top),
+            $this->n($right),
+            $this->n($bottomY),
+            $this->n($gapEnd),
+            $this->n($gapStart),
+            $this->n($bottomY),
+            $this->n($left),
+            $this->n($top),
+        );
 
         return sprintf(
-            '<text x="%d" y="%d" font-family="Arial, Helvetica, sans-serif" font-weight="bold" font-size="%d" fill="#000000">%s</text>',
-            $x,
-            $baseline,
+            '<path d="%s" fill="none" stroke="#000000" stroke-width="%d"/>'
+            . '<text x="%s" y="%s" text-anchor="middle" dominant-baseline="middle"'
+            . ' font-family="Arial, Helvetica, sans-serif" font-weight="bold" font-size="%d" fill="#000000">%s</text>',
+            $d,
+            $stroke,
+            $this->n($centerX),
+            $this->n($bottomY),
             $fontSize,
-            htmlspecialchars($this->textLabel ?? '', ENT_QUOTES | ENT_XML1),
+            $label,
         );
+    }
+
+    /** Formátování souřadnice (celé číslo bez desetinné tečky, jinak 2 místa). */
+    private function n(float|int $value): string
+    {
+        return $value == (int) $value ? (string) (int) $value : (string) round($value, 2);
     }
 
     private function logoElement(int $qrPx): string
