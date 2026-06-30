@@ -181,9 +181,10 @@ final class BrandedSvgOutput
         // Odhad šířky textu (Arial Bold ~0,62em na znak) + odsazení čáry od textu.
         $approxWidth = mb_strlen($this->textLabel ?? '') * $fontSize * 0.62;
         $pad = self::MODULE;
-        $centerX = $qrPx / 2;
-        $gapStart = $centerX - $approxWidth / 2 - $pad;
-        $gapEnd = $centerX + $approxWidth / 2 + $pad;
+        // Text zarovnán na levou hranu QR kódu (těsně za quiet zone).
+        $textX = self::QUIET_ZONE * self::MODULE;
+        $gapStart = $textX - $pad;
+        $gapEnd = $textX + $approxWidth + $pad;
 
         // Obrys: horní + pravá + spodní (vpravo od textu) … mezera … spodní (vlevo) + levá.
         $d = sprintf(
@@ -201,11 +202,11 @@ final class BrandedSvgOutput
 
         return sprintf(
             '<path d="%s" fill="none" stroke="#000000" stroke-width="%d"/>'
-            . '<text x="%s" y="%s" text-anchor="middle" dominant-baseline="middle"'
+            . '<text x="%s" y="%s" text-anchor="start" dominant-baseline="middle"'
             . ' font-family="Arial, Helvetica, sans-serif" font-weight="bold" font-size="%d" fill="#000000">%s</text>',
             $d,
             $stroke,
-            $this->n($centerX),
+            $this->n($textX),
             $this->n($bottomY),
             $fontSize,
             $label,
